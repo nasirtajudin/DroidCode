@@ -11,13 +11,14 @@ object DcRoutes {
     const val PROJECTS = "projects"
     const val EDITOR = "editor"
     const val FILES = "files"
+    const val GIT = "git"
     const val SETTINGS = "settings"
 }
 
 /**
  * Bottom navigation is deliberately chat-first: Chat, Terminal, Preview and the
- * menu drawer. Projects / Files / Editor / Settings live inside the drawer as
- * two-line rows together with chat history (user requirement).
+ * menu drawer. Projects / Files / Editor / Git / Settings live inside the
+ * drawer as two-line rows together with chat history (user requirement).
  */
 enum class DcTab(val route: String, val label: String, val icon: ImageVector) {
     CHAT(DcRoutes.CHAT, "Chat", DcIcons.Chat),
