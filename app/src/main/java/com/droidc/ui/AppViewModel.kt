@@ -9,7 +9,9 @@ import com.droidc.data.DcSession
 import com.droidc.data.SessionStore
 import com.droidc.data.SettingsStore
 import com.droidc.project.DcProject
+import com.droidc.project.ProjectResult
 import com.droidc.project.ProjectStore
+import com.droidc.project.ProjectTemplate
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -61,5 +63,42 @@ class AppViewModel(
     /** Called by the chat stack when a run completes, to persist history. */
     fun addSession(session: DcSession) {
         viewModelScope.launch { sessions.add(session) }
+    }
+
+    // ---- Phase 6: project wizard operations ----
+
+    fun setActiveProject(name: String) {
+        viewModelScope.launch { settings.setProject(name) }
+    }
+
+    fun createProject(name: String, template: ProjectTemplate, onResult: (ProjectResult) -> Unit) {
+        viewModelScope.launch {
+            val result = projects.create(name, template)
+            if (result.ok) settings.setProject(name.trim())
+            onResult(result)
+        }
+    }
+
+    fun renameProject(old: String, new: String, onResult: (ProjectResult) -> Unit) {
+        viewModelScope.launch {
+            val result = projects.rename(old, new)
+            if (result.ok && old == project.value) settings.setProject(new.trim())
+            onResult(result)
+        }
+    }
+
+    /** Deleting the active project switches to the first remaining one first. */
+    fun deleteProject(name: String, onResult: (ProjectResult) -> Unit) {
+        viewModelScope.launch {
+            if (name == project.value) {
+                val alternative = projectList.value.firstOrNull { it.name != name }?.name
+                if (alternative == null) {
+                    onResult(ProjectResult(false, "Last project — create another before deleting this one."))
+                    return@launch
+                }
+                settings.setProject(alternative)
+            }
+            onResult(projects.delete(name))
+        }
     }
 }
