@@ -129,7 +129,7 @@ class ProjectStore(private val context: Context) {
 
     /**
      * Delete a project directory recursively. Refuses to remove the last
-n     * project; switching the active project first is the caller's job.
+     * project; switching the active project first is the caller's job.
      */
     suspend fun delete(name: String): ProjectResult = withContext(Dispatchers.IO) {
         val dir = File(workspace, name)
