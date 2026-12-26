@@ -82,8 +82,20 @@ built; this phase makes everything around it live and real:
 - `data/SettingsStore.kt`: `setProject` — active project is persisted and drives editor/files/terminal targets.
 - `ui/AppViewModel.kt`: `createProject` / `renameProject` / `deleteProject` / `setActiveProject` — deleting the active project switches to the first remaining one first.
 
-## Next — Phase 7: Real preview & dev-server loopback
+## Phase 7 — Real preview & loopback server (pushed)
 
-- Run the project's dev server through `ShellSession` (uvicorn for FastAPI templates) with port metadata; `PreviewScreen` gains a loopback WebView bound to the live process, console lines streaming from real output.
-- Agent job list (Terminal "AI tasks") starts reading real runs instead of `MockContent.jobs`.
+Android ships no python, so a real uvicorn dev server cannot run on-device
+until the Bionic userspace lands (5 b). Phase 7 ships what is fully real
+today, with zero new dependencies:
+
+- `preview/LoopbackServer.kt`: a pure-Kotlin HTTP server bound to `127.0.0.1:8123` serving the active project's real files — index.html, assets, directory listings (styled), content-type mapping, request log via callback; canonical-path guard refuses anything outside the project root.
+- `ui/preview/PreviewViewModel.kt`: serve / stop lifecycle per active project, real console log (capped at 150 lines), state IDLE/RUNNING/FAILED, cleanup on VM clear and project switch.
+- `ui/preview/PreviewScreen.kt`: when running, a real WebView (`AndroidView`) renders `http://127.0.0.1:8123` inside the existing light-card visual; reload button works; the console block streams the server's real log ("GET / → 200 · 412 B", 404s, 403s); idle state keeps the prototype task board with an honest note that static preview runs now and dev servers arrive with Bionic.
+- Wiring: `DroidCodeApp` builds `PreviewViewModel` and passes the active project; `usesCleartextTraffic` already allowed the loopback HTTP load.
+- Terminal "AI tasks" stays scripted until the engine phase (its runs become real with the engine's tool traces).
+
+## Next — Phase 8: Git panel & real branches
+
+- Bundle a static git for Bionic (or drive `git` via the engine's shell) — staging, diffs, branch list and commit log on the real workspace repos; clone via GitHub PAT.
+- The drawer's "Git panel — Phase 8" and the Projects "Coming up" card flip to real.
 - 5 (b) engine binary remains gated on the Bionic userspace build outside this repo.
