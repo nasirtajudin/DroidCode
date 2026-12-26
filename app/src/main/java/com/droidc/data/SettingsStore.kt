@@ -39,4 +39,5 @@ class SettingsStore(private val context: Context) {
     suspend fun setProvider(index: Int) = context.dataStore.edit { it[Keys.provider] = index }
     suspend fun setHasKey(present: Boolean) = context.dataStore.edit { it[Keys.hasKey] = present }
     suspend fun setHasPat(present: Boolean) = context.dataStore.edit { it[Keys.hasPat] = present }
+    suspend fun setProject(name: String) = context.dataStore.edit { it[Keys.project] = name }
 }
