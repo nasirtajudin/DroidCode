@@ -10,6 +10,7 @@ import com.droidc.agent.AgentRequest
 import com.droidc.data.ApprovalKind
 import com.droidc.data.ApprovalState
 import com.droidc.data.ChatPhase
+import com.droidc.data.DcSession
 import com.droidc.data.Role
 import com.droidc.data.ScriptStep
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +18,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 sealed interface Segment
 data class TextSeg(val text: String) : Segment
@@ -42,8 +46,14 @@ data class ChatUiState(
  *
  * The Phase 2 scripted conversation moved behind the mock backend; nothing
  * in ChatScreen / ChatCards changed with it.
+ *
+ * When a run completes, the conversation is persisted as a session row via
+ * [onSessionComplete] (Phase 4 — real drawer history instead of scripted).
  */
-class ChatViewModel(private val backend: AgentBackend = AgentBackends.current) : ViewModel() {
+class ChatViewModel(
+    private val backend: AgentBackend = AgentBackends.current,
+    private val onSessionComplete: (suspend (DcSession) -> Unit)? = null,
+) : ViewModel() {
 
     private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
@@ -51,6 +61,7 @@ class ChatViewModel(private val backend: AgentBackend = AgentBackends.current) :
     private var nextId = 1
     private var assistantId: Int? = null
     private var pendingApprovalId: String? = null
+    private var sessionPersisted = false
 
     init {
         viewModelScope.launch { backend.start() }
@@ -63,6 +74,7 @@ class ChatViewModel(private val backend: AgentBackend = AgentBackends.current) :
         pendingApprovalId = null
         assistantId = null
         nextId = 1
+        sessionPersisted = false
         _state.value = ChatUiState()
     }
 
@@ -70,6 +82,7 @@ class ChatViewModel(private val backend: AgentBackend = AgentBackends.current) :
         val phase = _state.value.phase
         if (phase == ChatPhase.THINKING || phase == ChatPhase.RUNNING || phase == ChatPhase.AWAITING_APPROVAL) return
         if (text.isBlank()) return
+        sessionPersisted = false
         _state.update {
             it.copy(
                 messages = it.messages + ChatMessageView(nextId++, Role.USER, text = text),
@@ -142,10 +155,30 @@ class ChatViewModel(private val backend: AgentBackend = AgentBackends.current) :
                 _state.update { it.copy(phase = ChatPhase.DONE, running = 0) }
             }
 
-            AgentEvent.Done -> _state.update {
-                it.copy(phase = ChatPhase.DONE, running = 0, streamText = "")
+            AgentEvent.Done -> {
+                _state.update {
+                    it.copy(phase = ChatPhase.DONE, running = 0, streamText = "")
+                }
+                persistSession()
             }
         }
+    }
+
+    /** Real history: persist one row per completed run (Phase 4). */
+    private fun persistSession() {
+        if (sessionPersisted || onSessionComplete == null) return
+        val firstUser = _state.value.messages.firstOrNull { it.role == Role.USER }?.text ?: return
+        sessionPersisted = true
+        val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+        val title = firstUser.replace('\n', ' ').trim().take(48)
+        val session = DcSession(
+            title = title,
+            date = "Today · $time",
+            model = "claude-sonnet", // engine-reported model lands in Phase 5
+            usage = "0 in / 0 out", // token reporting lands in Phase 5
+            cost = "$0.000",
+        )
+        viewModelScope.launch { onSessionComplete.invoke(session) }
     }
 
     /** Append a segment to the current assistant message, creating it lazily. */

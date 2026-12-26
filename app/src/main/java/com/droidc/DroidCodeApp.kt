@@ -32,11 +32,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +51,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.droidc.agent.AgentBackends
 import com.droidc.core.design.DcBadge
 import com.droidc.core.design.DcBrandMark
 import com.droidc.core.design.DcButton
@@ -61,10 +64,12 @@ import com.droidc.core.design.DcTone
 import com.droidc.core.design.LocalDcColors
 import com.droidc.core.design.PillShape
 import com.droidc.data.MockContent
+import com.droidc.project.ProjectStore
 import com.droidc.ui.AppViewModel
 import com.droidc.ui.chat.ChatScreen
 import com.droidc.ui.chat.ChatViewModel
 import com.droidc.ui.editor.EditorScreen
+import com.droidc.ui.editor.EditorViewModel
 import com.droidc.ui.nav.DcRoutes
 import com.droidc.ui.nav.DcTab
 import com.droidc.ui.onboarding.OnboardingScreen
@@ -83,8 +88,21 @@ import kotlinx.coroutines.launch
 @Composable
 fun DroidCodeApp(appVm: AppViewModel) {
     val dc = LocalDcColors.current
+    val appContext = LocalContext.current.applicationContext
     val onboarded by appVm.onboarded.collectAsState()
-    val chatVm: ChatViewModel = viewModel()
+    val sessions by appVm.sessionList.collectAsState()
+    // Explicit factory: ChatViewModel takes a backend + a session-persist hook,
+    // so it has no no-arg constructor for the default ViewModelProvider path.
+    val chatVm: ChatViewModel = viewModel {
+        ChatViewModel(AgentBackends.current) { appVm.addSession(it) }
+    }
+    val editorVm: EditorViewModel = viewModel {
+        EditorViewModel(ProjectStore(appContext))
+    }
+    val activeProject by appVm.project.collectAsState()
+    val projectList by appVm.projectList.collectAsState()
+    // Re-run once seeding has landed the workspace dirs (keyed on the list too).
+    LaunchedEffect(activeProject, projectList) { editorVm.openDefault(activeProject) }
     val nav = rememberNavController()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -149,11 +167,13 @@ fun DroidCodeApp(appVm: AppViewModel) {
                 composable(DcRoutes.TERMINAL) { TerminalScreen() }
                 composable(DcRoutes.PREVIEW) { PreviewScreen() }
                 composable(DcRoutes.PROJECTS) {
-                    ProjectsScreen(onOpenEditor = {
+                    ProjectsScreen(appVm, onOpenEditor = {
                         nav.navigate(DcRoutes.EDITOR) { launchSingleTop = true }
                     })
                 }
-                composable(DcRoutes.EDITOR) { EditorScreen() }
+                composable(DcRoutes.EDITOR) {
+                    EditorScreen(vm = editorVm, project = activeProject)
+                }
                 composable(DcRoutes.SETTINGS) { SettingsScreen(appVm) }
             }
         }
@@ -244,7 +264,7 @@ private fun DcDrawer(
                 leading = DcIcons.Plus,
             )
             DcSectionLabel("Chat history", Modifier.padding(horizontal = 16.dp))
-            MockContent.sessions.forEach { s ->
+            sessions.forEach { s ->
                 DrawerHistoryRow(
                     s.title,
                     "${s.date} · ${s.cost}",
