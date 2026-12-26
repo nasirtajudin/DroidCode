@@ -44,6 +44,7 @@ import com.droidc.core.design.DcTile
 import com.droidc.core.design.DcTone
 import com.droidc.core.design.LocalDcColors
 import com.droidc.core.design.ThemeMode
+import com.droidc.agent.EngineRuntime
 import com.droidc.data.MockContent
 import com.droidc.ui.AppViewModel
 
@@ -61,6 +62,7 @@ fun SettingsScreen(vm: AppViewModel) {
     var connState by remember { mutableStateOf("") }
     var approvals by rememberSaveable { mutableStateOf(true) }
     val clipboard = LocalClipboardManager.current
+    val engine by EngineRuntime.health.collectAsState()
 
     LaunchedEffect(connState) {
         if (connState == "Testing") {
@@ -144,8 +146,19 @@ fun SettingsScreen(vm: AppViewModel) {
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 DcChip("Copy ADB command") { clipboard.setText(AnnotatedString(MockContent.adbCommand)) }
-                DcBadge("Phase 5", tone = DcTone.WARN)
+                if (engine.online) {
+                    DcBadge("Engine online", tone = DcTone.GOOD)
+                } else {
+                    DcBadge("Engine offline", tone = DcTone.WARN)
+                }
             }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "supervisor probes http://127.0.0.1:${engine.port}/app every 5 s · " +
+                    "Bionic userspace ships at filesDir/usr/bin",
+                style = DcCodeSmallStyle,
+                color = dc.sub,
+            )
             Spacer(Modifier.height(6.dp))
             Text(
                 MockContent.adbCommand,
@@ -156,11 +169,11 @@ fun SettingsScreen(vm: AppViewModel) {
 
         DcSectionLabel("About", Modifier.padding(horizontal = 16.dp))
         DcCard(Modifier.padding(horizontal = 16.dp)) {
-            DcRow("Version", subtitle = "0.1.0 · Phase 2", divider = true)
+            DcRow("Version", subtitle = "0.1.0 · Phase 5", divider = true)
             DcRow("Engineering blueprint", subtitle = "v1.0 · 17 chapters", divider = true)
             DcRow(
                 "Linux runtime",
-                subtitle = "Bionic userspace lands in Phase 5",
+                subtitle = "supervisor live · Bionic userspace pending",
                 divider = false,
             )
         }

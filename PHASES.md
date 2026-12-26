@@ -60,9 +60,19 @@ Living document, updated at the end of every pushed phase so the next writing se
 - Screens on real data, visuals frozen: Projects rows read the workspace scan; drawer history reads SessionStore; editor tabs/content/active-line/save are real (tap = select line, long-press = inline line editor, Save writes to disk, dirty dots on tabs).
 - `MockContent` remains only where its phase hasn't landed yet (terminal, preview, settings, scripted logs).
 
-## Next — Phase 5: Bionic engine & real terminal
+## Phase 5 (a) — Live supervisor, backend swap & real shell (pushed)
 
-- Ship the Bionic userspace layout (`filesDir/usr/bin/opencode`) and flip `EngineSupervisorService` from scaffold to real process host; `OpenCodeServerBackend` becomes the live backend via `AgentBackends.swap` when the health probe reports READY.
-- Terminal: real PTY session (app-scoped shell) behind the existing `TerminalScreen` visual.
-- Engine-reported model / token usage replace the chat placeholders.
-- Keep the mock backend as a settings-visible fallback for devices without the engine.
+The engine binary itself ships in Phase 5 (b) when the Bionic userspace is
+built; this phase makes everything around it live and real:
+
+- `agent/AgentBackends.kt`: the chooser now watches `EngineRuntime.health` via `attach()` — probe online swaps in `OpenCodeServerBackend(port)`, probe drop stops it and falls back to the shared mock. The UI cannot tell the difference; both speak `AgentEvent`.
+- `ui/chat/ChatViewModel.kt`: rebinds to `AgentBackends.current` (`flatMapLatest` over the backend flow) instead of binding once; captures engine-reported usage (`"1.2k in · 0.8k out · $0.004"` → usage/cost fields) into persisted sessions, replacing the hardcoded zeros.
+- `MainActivity`: starts `EngineSupervisorService` at launch — wake lock, MIN notification, and the 5 s loopback probe now run for real.
+- `terminal/ShellSession.kt` + `ui/terminal/TerminalViewModel.kt`: real app-scoped shell over process pipes — `sh -c` with persistent cwd (`cd` handled in-session), Bionic dir prepended to PATH, streamed output blocks, abort + new-session; PTY lands with the engine.
+- `ui/terminal/TerminalScreen.kt`: "shell" session is now real (composer-style input row, prompt header, streamed output, exit codes, auto-scroll); scripted "server (demo)" session kept next to it until its phase; AI-tasks tab unchanged.
+- `ui/settings/SettingsScreen.kt`: Background health shows the live supervisor state (`Engine online/offline`, probe URL, port); About updated to Phase 5.
+
+## Next — Phase 5 (b) & Phase 6
+
+- **5 (b) — Engine binary:** build the Bionic userspace (`opencode` at `filesDir/usr/bin`), verify the supervisor launches it and `OpenCodeServerBackend` handshakes end-to-end; terminal gains a true PTY (JNI) and vt100 rendering.
+- **Phase 6 — Project wizard & file tree:** create / rename / delete projects, templates, git clone via PAT; full file-tree browser feeding the editor; wire the "Coming in Phase 6" dialog for real.
