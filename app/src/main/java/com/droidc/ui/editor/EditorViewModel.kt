@@ -27,7 +27,8 @@ data class EditorUiState(
  * Real editor plumbing over [ProjectStore]: opens files from the active
  * workspace project, tracks dirty buffers, and writes back through
  * [FileRepository]. The editor screen's visual surface is unchanged — this
- * class is what makes its tabs, line numbers and save real (Phase 4).
+ * class is what makes its tabs, line numbers and save real (Phase 4), and
+ * since Phase 6 it also opens arbitrary files from the Files browser.
  */
 class EditorViewModel(private val store: ProjectStore) : ViewModel() {
 
@@ -55,6 +56,41 @@ class EditorViewModel(private val store: ProjectStore) : ViewModel() {
             buffers.clear()
             candidates.forEach { path -> buffers[path] = FileRepository.readLines(File(dir, path)).toMutableList() }
             _state.value = EditorUiState(project = projectName, tabs = candidates, active = 0, lines = buffers[candidates[0]] ?: mutableListOf(), activeLine = 0)
+        }
+    }
+
+    /**
+     * Open one file from the Files browser (Phase 6). Switching project
+     * resets the buffers; reopening an open path just activates its tab.
+     */
+    fun openFile(projectName: String, path: String) {
+        if (projectName.isBlank() || path.isBlank()) return
+        viewModelScope.launch {
+            val dir = store.resolve(projectName)
+            if (dir != root) {
+                root = dir
+                buffers.clear()
+                _state.value = EditorUiState(project = projectName)
+            }
+            val existing = _state.value.tabs.indexOf(path)
+            if (existing >= 0) {
+                _state.update { s ->
+                    s.copy(active = existing, lines = buffers[path] ?: mutableListOf(), activeLine = 0)
+                }
+                return@launch
+            }
+            val file = File(dir, path)
+            if (!file.isFile) return@launch
+            buffers[path] = FileRepository.readLines(file).toMutableList()
+            val tabs = _state.value.tabs + path
+            _state.update { s ->
+                s.copy(
+                    tabs = tabs,
+                    active = tabs.lastIndex,
+                    lines = buffers[path] ?: mutableListOf(),
+                    activeLine = 0,
+                )
+            }
         }
     }
 
