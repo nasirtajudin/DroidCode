@@ -94,8 +94,15 @@ today, with zero new dependencies:
 - Wiring: `DroidCodeApp` builds `PreviewViewModel` and passes the active project; `usesCleartextTraffic` already allowed the loopback HTTP load.
 - Terminal "AI tasks" stays scripted until the engine phase (its runs become real with the engine's tool traces).
 
-## Next — Phase 8: Git panel & real branches
+## Phase 8 (a) — Real git panel, pure-Kotlin engine (pushed)
 
-- Bundle a static git for Bionic (or drive `git` via the engine's shell) — staging, diffs, branch list and commit log on the real workspace repos; clone via GitHub PAT.
-- The drawer's "Git panel — Phase 8" and the Projects "Coming up" card flip to real.
-- 5 (b) engine binary remains gated on the Bionic userspace build outside this repo.
+- `git/GitObjects.kt`: real git loose-object primitives — SHA-1 hashing (`sha1("blob <len>\0" + content)`), zlib deflate/inflate, object read/write at `.git/objects/<2>/<38>` in stock git's exact format, so repos this app creates are readable by real git.
+- `git/GitRepository.kt`: `initAndCommit` / `commitAll` write tree + commit objects and move `refs/heads/<branch>`; reader walks real parent commits for the log, lists branch refs, and computes status as working tree vs HEAD (M / D / ?) by hashing files and flattening the HEAD tree. Staging via `.git/index` is deferred to the engine-era git binary — the phase-8-a commit is whole-tree, stated honestly in the UI.
+- Workspace projects are now actual git repositories: `ProjectStore` seeds `task-api` / `notes-cli` with an initial commit and `git init`s every wizard project (`Initial commit — <template>`); editor saves therefore show up as real `M` entries in the panel.
+- `ui/git/GitViewModel.kt` + `GitScreen.kt`: the drawer's "Git panel" promotes from Coming-soon to a real Workspace row (`DcRoutes.GIT`) — status rows with M/?/D badges, clean state, branch chips, commit log (sha7 · author · date), commit dialog writing real objects, refresh; honest empty state for non-repos.
+- Still open for 8 (b): clone/fetch/push over the network with the GitHub PAT, diffs, staging, packed objects — all via the engine-era git binary.
+
+## Next — Phase 5 (b) & Phase 9
+
+- **5 (b) — Engine binary:** build the Bionic userspace (`opencode` at `filesDir/usr/bin`, static `git` beside it), verify the supervisor launches it and `OpenCodeServerBackend` handshakes end-to-end; terminal gains a true PTY (JNI) and vt100 rendering; the git panel gains clone/push/staging via the real binary.
+- **Phase 9 — Remote builds & tools:** GitHub Actions APK workflow (written after all code phases), native tools and MCP servers.

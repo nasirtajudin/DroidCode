@@ -71,6 +71,8 @@ import com.droidc.ui.editor.EditorScreen
 import com.droidc.ui.editor.EditorViewModel
 import com.droidc.ui.files.FilesScreen
 import com.droidc.ui.files.FileTreeViewModel
+import com.droidc.ui.git.GitScreen
+import com.droidc.ui.git.GitViewModel
 import com.droidc.ui.nav.DcRoutes
 import com.droidc.ui.nav.DcTab
 import com.droidc.ui.onboarding.OnboardingScreen
@@ -86,7 +88,8 @@ import java.io.File
 
 /**
  * App shell: bottom nav (Chat · Terminal · Preview · Menu) + menu drawer that
- * holds chat history and the Projects / Files / Editor / Settings two-line rows.
+ * holds chat history and the Projects / Files / Editor / Git / Settings
+ * two-line rows.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,12 +118,16 @@ fun DroidCodeApp(appVm: AppViewModel) {
     val previewVm: PreviewViewModel = viewModel {
         PreviewViewModel(ProjectStore(appContext))
     }
+    val gitVm: GitViewModel = viewModel {
+        GitViewModel(ProjectStore(appContext))
+    }
     val activeProject by appVm.project.collectAsState()
     val projectList by appVm.projectList.collectAsState()
     // Re-run once seeding has landed the workspace dirs (keyed on the list too).
     LaunchedEffect(activeProject, projectList) {
         editorVm.openDefault(activeProject)
         filesVm.setProject(activeProject)
+        gitVm.load(activeProject)
     }
     val nav = rememberNavController()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -198,6 +205,9 @@ fun DroidCodeApp(appVm: AppViewModel) {
                         editorVm.openFile(activeProject, path)
                         nav.navigate(DcRoutes.EDITOR) { launchSingleTop = true }
                     })
+                }
+                composable(DcRoutes.GIT) {
+                    GitScreen(vm = gitVm, project = activeProject)
                 }
                 composable(DcRoutes.SETTINGS) { SettingsScreen(appVm) }
             }
@@ -303,9 +313,9 @@ private fun DcDrawer(
             DrawerItem(DcIcons.Folder, "Projects", "Local projects · task-api", DcRoutes.PROJECTS, currentRoute, nav, drawerState, scope)
             DrawerItem(DcIcons.File, "Files", "Workspace tree", DcRoutes.FILES, currentRoute, nav, drawerState, scope)
             DrawerItem(DcIcons.Code, "Editor", MockContent.editorFile, DcRoutes.EDITOR, currentRoute, nav, drawerState, scope)
+            DrawerItem(DcIcons.Branch, "Git panel", "Status · log · branches", DcRoutes.GIT, currentRoute, nav, drawerState, scope)
             DrawerItem(DcIcons.Settings, "Settings", "Appearance · Models · Security", DcRoutes.SETTINGS, currentRoute, nav, drawerState, scope)
             DcSectionLabel("Coming soon", Modifier.padding(horizontal = 16.dp))
-            DrawerSoonItem(DcIcons.Branch, "Git panel", "Staging, diffs, branches — Phase 8")
             DrawerSoonItem(DcIcons.Cloud, "Remote builds", "GitHub Actions APKs — Phase 9")
             DrawerSoonItem(DcIcons.Grid, "Tools & MCP", "Native tools and servers — Phase 9")
         }
