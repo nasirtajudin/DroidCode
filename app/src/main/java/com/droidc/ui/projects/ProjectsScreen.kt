@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -13,6 +12,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,12 +32,18 @@ import com.droidc.core.design.DcSectionLabel
 import com.droidc.core.design.DcTile
 import com.droidc.core.design.DcTone
 import com.droidc.core.design.LocalDcColors
-import com.droidc.data.MockContent
+import com.droidc.ui.AppViewModel
 
-/** Project list with active badge; the creation wizard lands in Phase 6. */
+/**
+ * Project list backed by the real workspace scan (Phase 4): rows are actual
+ * directories under filesDir/workspace with computed meta; the active row is
+ * the project selected in settings. Visual surface unchanged.
+ */
 @Composable
-fun ProjectsScreen(onOpenEditor: () -> Unit) {
+fun ProjectsScreen(appVm: AppViewModel, onOpenEditor: () -> Unit) {
     val dc = LocalDcColors.current
+    val projects by appVm.projectList.collectAsState()
+    val activeName by appVm.project.collectAsState()
     var showWizard by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(dc.bg)) {
@@ -50,10 +56,11 @@ fun ProjectsScreen(onOpenEditor: () -> Unit) {
             DcAppBar("Projects", "App-private workspace")
             DcSectionLabel("Local projects")
             DcCard {
-                MockContent.projects.forEachIndexed { i, (name, meta, active) ->
+                projects.forEachIndexed { i, project ->
+                    val active = project.name == activeName
                     DcRow(
-                        name,
-                        subtitle = meta,
+                        project.name,
+                        subtitle = project.meta,
                         leading = { DcTile(DcIcons.Folder) },
                         end = {
                             DcBadge(
@@ -62,7 +69,7 @@ fun ProjectsScreen(onOpenEditor: () -> Unit) {
                             )
                         },
                         onClick = if (active) onOpenEditor else null,
-                        divider = i < MockContent.projects.lastIndex,
+                        divider = i < projects.lastIndex,
                     )
                 }
             }
