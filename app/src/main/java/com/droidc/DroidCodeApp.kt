@@ -75,6 +75,7 @@ import com.droidc.ui.nav.DcRoutes
 import com.droidc.ui.nav.DcTab
 import com.droidc.ui.onboarding.OnboardingScreen
 import com.droidc.ui.preview.PreviewScreen
+import com.droidc.ui.preview.PreviewViewModel
 import com.droidc.ui.projects.ProjectsScreen
 import com.droidc.ui.settings.SettingsScreen
 import com.droidc.ui.terminal.TerminalScreen
@@ -110,6 +111,9 @@ fun DroidCodeApp(appVm: AppViewModel) {
     }
     val filesVm: FileTreeViewModel = viewModel {
         FileTreeViewModel(ProjectStore(appContext))
+    }
+    val previewVm: PreviewViewModel = viewModel {
+        PreviewViewModel(ProjectStore(appContext))
     }
     val activeProject by appVm.project.collectAsState()
     val projectList by appVm.projectList.collectAsState()
@@ -180,7 +184,7 @@ fun DroidCodeApp(appVm: AppViewModel) {
                     )
                 }
                 composable(DcRoutes.TERMINAL) { TerminalScreen(vm = terminalVm) }
-                composable(DcRoutes.PREVIEW) { PreviewScreen() }
+                composable(DcRoutes.PREVIEW) { PreviewScreen(vm = previewVm, project = activeProject) }
                 composable(DcRoutes.PROJECTS) {
                     ProjectsScreen(appVm, onOpenEditor = {
                         nav.navigate(DcRoutes.EDITOR) { launchSingleTop = true }
