@@ -21,9 +21,38 @@ Living document, updated at the end of every pushed phase so the next writing se
 - `core/design/`: `Color.kt` (dark/light/amoled palettes + `color-mix` helpers), `Type.kt`, `Shape.kt` (radii + dim tokens), `Theme.kt` (`ThemeMode` SYSTEM/DARK/LIGHT/AMOLED), `DcIcons.kt` (40 stroke icons ported verbatim from the prototype), `Components.kt` (DcButton/IconButton/Chip/Badge/Spinner/Card/Tile/BrandMark/Row/SectionLabel/Field/SwitchRow/ProgressBar/Empty/AppBar/Seg/Code/Fab).
 - Shell: `MainActivity.kt` (edge-to-edge), `DroidCodeApp.kt` (bottom nav + drawer + NavHost), `ui/nav/DcDestinations.kt`, `ui/PlaceholderScreens.kt`.
 
-## Next — Phase 3: Agent runtime
+## Phase 2 — Onboarding + chat + core screens (pushed)
 
-- `agent/AgentBackend` interface: sessions, send(prompt, context), event stream (message deltas, tool calls, approval requests), approvals, cancellation.
-- `agent/OpenCodeServerBackend`: client for a local `opencode serve --service` engine (pair handshake, SSE events, loopback-only, cookie session) — the adopted Yhoanes method.
-- `agent/MockAgentBackend`: the Phase 2 scripted story refactored behind the same interface so the demo keeps working without the engine.
-- Foreground service scaffolding (`EngineSupervisorService`) to host the engine process with wake lock — ground for Phase 5's Bionic runtime.
+- `data/SettingsStore.kt`: DataStore-backed preferences (theme mode, onboarded, provider, key/PAT presence, project).
+- `data/MockContent.kt`: scripted story data — sessions, trace steps, logs, diff lines, jobs, terminal output, editor file, preview tasks, console lines.
+- `data/ChatEngine.kt`: `ScriptStep` model (Say/Trace/Approval/Blocked/Footnote), approval kinds, the "paginate GET /tasks" story.
+- `ui/AppViewModel.kt`: theme + onboarding state over the store.
+- `ui/onboarding/OnboardingScreen.kt`: 5 steps (hero, Bionic bootstrap progress, Android permissions, BYOK provider + test connection, GitHub PAT) with animated progress and pager dots.
+- `ui/chat/ChatViewModel.kt`: streaming simulation, sequential tool traces, approval gating via channel, reject handling, running counter.
+- `ui/chat/ChatScreen.kt`: appbar with agent chip, day divider, user bubble, assistant block with brandmark id, composer (context chip, model chip, mode chip, send).
+- `ui/chat/ChatCards.kt`: tool-trace cards (expandable with logs), Tier-2 patch approval with diff view, push consent card, denylist-blocked card, usage footnote.
+- `ui/terminal/TerminalScreen.kt`: My sessions / AI tasks segmented views with mock output and job states.
+- `ui/preview/PreviewScreen.kt`: light task-board preview card, loopback chips, console block, screenshot-to-AI disabled action.
+- `ui/projects/ProjectsScreen.kt`: project list, active badges, new-project FAB with phase dialog.
+- `ui/editor/EditorScreen.kt`: file tabs, toolbar, line numbers, mini syntax highlighting, active-line highlight, key strip.
+- `ui/settings/SettingsScreen.kt`: appearance theme picker, models (provider, key, test connection), GitHub PAT, security switches, background health with ADB command copy, about.
+- `DroidCodeApp.kt` rewritten: onboarding start destination, real screens wired, drawer history from `MockContent`, `MainActivity.kt` now owns `AppViewModel`.
+- Removed: `ui/PlaceholderScreens.kt`.
+
+## Phase 3 — Agent runtime (pushed)
+
+- `agent/AgentModels.kt`: protocol types — `AgentSession`, `EngineMode`/`EngineState`/`EngineConnection`, `AgentRequest`, `AgentDecision`, and the `AgentEvent` stream (Phase, Delta, Text, ToolTrace, ApprovalRequest, Blocked, Usage, Rejected, Failed, Done).
+- `agent/AgentBackend.kt`: the single seam between the chat UI and any engine — start / send / decide / cancel / stop over StateFlow connection + SharedFlow events.
+- `agent/AgentBackends.kt`: backend chooser; starts on the mock, hot-swappable when the engine goes live.
+- `agent/MockAgentBackend.kt`: the Phase 2 scripted story (identical timing) delivered as backend events instead of ViewModel orchestration.
+- `agent/OpenCodeServerBackend.kt`: real thin client for a local `opencode serve --service` — GET /app probe, POST /session handshake, GET /event SSE loop, POST /session/{id}/message prompts, permission replies, abort; HttpURLConnection + org.json so zero new dependencies; loopback-only host guard enforced in `init`.
+- `agent/EngineRuntime.kt` + `agent/EngineSupervisorService.kt`: foreground supervisor (wake lock, MIN-importance notification, 5 s loopback health probe) with the Phase 5 engine launch path (`filesDir/usr/bin/opencode serve --service --port 4096`) already wired; no-op until the Bionic binary ships.
+- `ChatViewModel` rewritten as a thin client: renders `AgentEvent`s into the unchanged `ChatUiState`; `ChatScreen` / `ChatCards` untouched.
+- Manifest: added INTERNET (needed even for loopback sockets), FOREGROUND_SERVICE, WAKE_LOCK; registered `EngineSupervisorService`; notification strings.
+
+## Next — Phase 4: Real projects & file IO
+
+- `project/ProjectStore`: scan app-scoped storage for real projects (git repos), replace `MockContent` project/session lists where the UI already reads them.
+- `project/FileTree`: real directory listing + file read/write for the editor screen (line numbers, tabs, dirty state) behind a small `FileRepository`.
+- `data/SessionStore`: persist chat sessions (title, cost, checkpoint id) so drawer history is real instead of scripted.
+- Keep every screen's visual surface frozen — Phase 4 is plumbing only, per the blueprint's thin-client rule.

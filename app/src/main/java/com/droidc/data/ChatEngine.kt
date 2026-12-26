@@ -1,7 +1,7 @@
 package com.droidc.data
 
 /**
- * The scripted agent story used while the real backend lands in Phase 3.
+ * The scripted agent story, consumed by MockAgentBackend (agent package).
  * Steps mirror the approved prototype conversation ("Paginate GET /tasks").
  */
 sealed class ScriptStep {

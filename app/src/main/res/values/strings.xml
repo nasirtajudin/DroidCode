@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">DroidCode</string>
+    <string name="engine_notification_title">DroidCode agent engine</string>
+    <string name="engine_notification_text">Coding agent running on device</string>
 </resources>
