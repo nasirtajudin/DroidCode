@@ -125,7 +125,7 @@ fun TraceCard(step: ScriptStep.Trace) {
                     )
                 }
                 Text(
-                    "${'$'}{step.digest} · ${'$'}{step.time}",
+                    "${step.digest} · ${step.time}",
                     style = TextStyle(fontSize = 11.sp),
                     color = dc.sub,
                     maxLines = 1,
