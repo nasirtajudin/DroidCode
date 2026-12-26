@@ -50,9 +50,19 @@ Living document, updated at the end of every pushed phase so the next writing se
 - `ChatViewModel` rewritten as a thin client: renders `AgentEvent`s into the unchanged `ChatUiState`; `ChatScreen` / `ChatCards` untouched.
 - Manifest: added INTERNET (needed even for loopback sockets), FOREGROUND_SERVICE, WAKE_LOCK; registered `EngineSupervisorService`; notification strings.
 
-## Next — Phase 4: Real projects & file IO
+## Phase 4 — Real projects & file IO (pushed)
 
-- `project/ProjectStore`: scan app-scoped storage for real projects (git repos), replace `MockContent` project/session lists where the UI already reads them.
-- `project/FileTree`: real directory listing + file read/write for the editor screen (line numbers, tabs, dirty state) behind a small `FileRepository`.
-- `data/SessionStore`: persist chat sessions (title, cost, checkpoint id) so drawer history is real instead of scripted.
-- Keep every screen's visual surface frozen — Phase 4 is plumbing only, per the blueprint's thin-client rule.
+- `project/FileRepository.kt`: pure file-IO seam — list (dot-dir safe), read/write lines, language guess.
+- `project/ProjectStore.kt`: scans `filesDir/workspace` for real projects; first run seeds the demo `task-api` (the exact prototype editor files, now on disk) plus `notes-cli`; computed meta (`Python · main · N files`) replaces the scripted triples; branch stays a static label until the Phase 8 git panel.
+- `data/SessionStore.kt`: chat sessions persisted as JSON (`sessions.json`), newest first, reusing the `DcSession` display shape; seeded with the demo row on first run.
+- `ui/editor/EditorViewModel.kt`: open buffers per path, dirty tracking, real save; opens the seeded demo files or the project's first real files.
+- Wiring: `AppViewModel` now owns ProjectStore + SessionStore (`projectList`, `sessionList`, `addSession`); `MainActivity` builds all three stores; `ChatViewModel` persists one session row per completed run via a callback — and is now created through an explicit `viewModel { }` factory (fixes the Phase 3 default-factory crash: a default-param constructor has no no-arg constructor in bytecode).
+- Screens on real data, visuals frozen: Projects rows read the workspace scan; drawer history reads SessionStore; editor tabs/content/active-line/save are real (tap = select line, long-press = inline line editor, Save writes to disk, dirty dots on tabs).
+- `MockContent` remains only where its phase hasn't landed yet (terminal, preview, settings, scripted logs).
+
+## Next — Phase 5: Bionic engine & real terminal
+
+- Ship the Bionic userspace layout (`filesDir/usr/bin/opencode`) and flip `EngineSupervisorService` from scaffold to real process host; `OpenCodeServerBackend` becomes the live backend via `AgentBackends.swap` when the health probe reports READY.
+- Terminal: real PTY session (app-scoped shell) behind the existing `TerminalScreen` visual.
+- Engine-reported model / token usage replace the chat placeholders.
+- Keep the mock backend as a settings-visible fallback for devices without the engine.
