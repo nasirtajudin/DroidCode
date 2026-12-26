@@ -72,7 +72,18 @@ built; this phase makes everything around it live and real:
 - `ui/terminal/TerminalScreen.kt`: "shell" session is now real (composer-style input row, prompt header, streamed output, exit codes, auto-scroll); scripted "server (demo)" session kept next to it until its phase; AI-tasks tab unchanged.
 - `ui/settings/SettingsScreen.kt`: Background health shows the live supervisor state (`Engine online/offline`, probe URL, port); About updated to Phase 5.
 
-## Next — Phase 5 (b) & Phase 6
+## Phase 6 — Project wizard & file tree (pushed)
 
-- **5 (b) — Engine binary:** build the Bionic userspace (`opencode` at `filesDir/usr/bin`), verify the supervisor launches it and `OpenCodeServerBackend` handshakes end-to-end; terminal gains a true PTY (JNI) and vt100 rendering.
-- **Phase 6 — Project wizard & file tree:** create / rename / delete projects, templates, git clone via PAT; full file-tree browser feeding the editor; wire the "Coming in Phase 6" dialog for real.
+- `project/ProjectStore.kt`: real mutations — `create(name, template)` / `rename` / `delete` returning `ProjectResult(ok, message)`; kebab-case name validation (`^[a-z0-9][a-z0-9-_]{0,31}$`), duplicate guards, last-project guard, canonical-path guard so every mutation stays inside the workspace.
+- `ProjectTemplate`: Empty / Python CLI / FastAPI — real starter files (FastAPI includes app, routes, in-memory store, tests, requirements).
+- `project/FileTree.kt`: expandable tree builder — dirs first, dot-dirs skipped, depth-capped, file counter.
+- `ui/files/FileTreeViewModel.kt` + `FilesScreen.kt`: the Files browser — new drawer row ("Files · Workspace tree") and `DcRoutes.FILES`; expand/collapse on tap, tap a file opens it in the editor via `EditorViewModel.openFile` (buffers reset on project switch, re-open activates the tab); file-count badge in the appbar.
+- `ui/projects/ProjectsScreen.kt`: the FAB now opens the real wizard (name field + template Seg + hint + inline errors, auto-switches active on success); each row gains a `More` actions dialog — set active, rename (with validation surfaced), delete with a confirm step; honest notices dialog for failures; "Coming up" card now points at the Phase 8 git panel.
+- `data/SettingsStore.kt`: `setProject` — active project is persisted and drives editor/files/terminal targets.
+- `ui/AppViewModel.kt`: `createProject` / `renameProject` / `deleteProject` / `setActiveProject` — deleting the active project switches to the first remaining one first.
+
+## Next — Phase 7: Real preview & dev-server loopback
+
+- Run the project's dev server through `ShellSession` (uvicorn for FastAPI templates) with port metadata; `PreviewScreen` gains a loopback WebView bound to the live process, console lines streaming from real output.
+- Agent job list (Terminal "AI tasks") starts reading real runs instead of `MockContent.jobs`.
+- 5 (b) engine binary remains gated on the Bionic userspace build outside this repo.

@@ -69,6 +69,8 @@ import com.droidc.ui.chat.ChatScreen
 import com.droidc.ui.chat.ChatViewModel
 import com.droidc.ui.editor.EditorScreen
 import com.droidc.ui.editor.EditorViewModel
+import com.droidc.ui.files.FilesScreen
+import com.droidc.ui.files.FileTreeViewModel
 import com.droidc.ui.nav.DcRoutes
 import com.droidc.ui.nav.DcTab
 import com.droidc.ui.onboarding.OnboardingScreen
@@ -83,7 +85,7 @@ import java.io.File
 
 /**
  * App shell: bottom nav (Chat · Terminal · Preview · Menu) + menu drawer that
- * holds chat history and the Projects / Editor / Settings two-line rows.
+ * holds chat history and the Projects / Files / Editor / Settings two-line rows.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,10 +108,16 @@ fun DroidCodeApp(appVm: AppViewModel) {
             usrBin = File(appContext.filesDir, "usr/bin"),
         )
     }
+    val filesVm: FileTreeViewModel = viewModel {
+        FileTreeViewModel(ProjectStore(appContext))
+    }
     val activeProject by appVm.project.collectAsState()
     val projectList by appVm.projectList.collectAsState()
     // Re-run once seeding has landed the workspace dirs (keyed on the list too).
-    LaunchedEffect(activeProject, projectList) { editorVm.openDefault(activeProject) }
+    LaunchedEffect(activeProject, projectList) {
+        editorVm.openDefault(activeProject)
+        filesVm.setProject(activeProject)
+    }
     val nav = rememberNavController()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -180,6 +188,12 @@ fun DroidCodeApp(appVm: AppViewModel) {
                 }
                 composable(DcRoutes.EDITOR) {
                     EditorScreen(vm = editorVm, project = activeProject)
+                }
+                composable(DcRoutes.FILES) {
+                    FilesScreen(vm = filesVm, onOpenFile = { path ->
+                        editorVm.openFile(activeProject, path)
+                        nav.navigate(DcRoutes.EDITOR) { launchSingleTop = true }
+                    })
                 }
                 composable(DcRoutes.SETTINGS) { SettingsScreen(appVm) }
             }
@@ -283,6 +297,7 @@ private fun DcDrawer(
             }
             DcSectionLabel("Workspace", Modifier.padding(horizontal = 16.dp))
             DrawerItem(DcIcons.Folder, "Projects", "Local projects · task-api", DcRoutes.PROJECTS, currentRoute, nav, drawerState, scope)
+            DrawerItem(DcIcons.File, "Files", "Workspace tree", DcRoutes.FILES, currentRoute, nav, drawerState, scope)
             DrawerItem(DcIcons.Code, "Editor", MockContent.editorFile, DcRoutes.EDITOR, currentRoute, nav, drawerState, scope)
             DrawerItem(DcIcons.Settings, "Settings", "Appearance · Models · Security", DcRoutes.SETTINGS, currentRoute, nav, drawerState, scope)
             DcSectionLabel("Coming soon", Modifier.padding(horizontal = 16.dp))
