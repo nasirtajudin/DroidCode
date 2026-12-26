@@ -2,6 +2,8 @@ package com.droidc.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.droidc.agent.AgentBackends
+import com.droidc.agent.EngineRuntime
 import com.droidc.core.design.ThemeMode
 import com.droidc.data.DcSession
 import com.droidc.data.SessionStore
@@ -39,6 +41,9 @@ class AppViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
+        // Phase 5: the chat surface follows the live engine — swap to the
+        // opencode server backend when the supervisor reports it online.
+        AgentBackends.attach(EngineRuntime.health, viewModelScope)
         viewModelScope.launch {
             projects.ensureSeeded()
             sessions.ensureSeeded()

@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package com.droidc.ui.chat
 
 import androidx.lifecycle.ViewModel
@@ -16,6 +18,7 @@ import com.droidc.data.ScriptStep
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -44,29 +47,38 @@ data class ChatUiState(
  * [AgentEvent]s; this class only renders events into [ChatUiState], so the
  * surface is identical whether the mock or the real opencode server answers.
  *
- * The Phase 2 scripted conversation moved behind the mock backend; nothing
- * in ChatScreen / ChatCards changed with it.
+ * Phase 5: the backend follows [AgentBackends.current], so a live engine is
+ * adopted (and released) automatically as the supervisor reports health. A
+ * swap mid-run drops the old event subscription — fine, because swaps only
+ * happen while the engine transitions, before any run is in flight.
  *
  * When a run completes, the conversation is persisted as a session row via
- * [onSessionComplete] (Phase 4 — real drawer history instead of scripted).
+ * [onSessionComplete] with the engine-reported usage when present.
  */
 class ChatViewModel(
-    private val backend: AgentBackend = AgentBackends.current,
+    private val backendFlow: StateFlow<AgentBackend> = AgentBackends.current,
     private val onSessionComplete: (suspend (DcSession) -> Unit)? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
+    private var backend: AgentBackend = backendFlow.value
     private var nextId = 1
     private var assistantId: Int? = null
     private var pendingApprovalId: String? = null
     private var sessionPersisted = false
+    private var lastUsage: Pair<String, String>? = null // usage summary to cost
 
     init {
-        viewModelScope.launch { backend.start() }
         viewModelScope.launch {
-            backend.events.collect { event -> onEvent(event) }
+            backendFlow.collect { next ->
+                backend = next
+                next.start()
+            }
+        }
+        viewModelScope.launch {
+            backendFlow.flatMapLatest { it.events }.collect { event -> onEvent(event) }
         }
     }
 
@@ -146,7 +158,10 @@ class ChatViewModel(
 
             is AgentEvent.Blocked -> appendSegment { add(BlockedSeg(event.command, event.reason)) }
 
-            is AgentEvent.Usage -> appendSegment { add(FootnoteSeg(event.usage, event.checkpoint)) }
+            is AgentEvent.Usage -> {
+                lastUsage = parseUsage(event.usage)
+                appendSegment { add(FootnoteSeg(event.usage, event.checkpoint)) }
+            }
 
             is AgentEvent.Rejected -> appendSegment { add(TextSeg(rejectNote(event.kind))) }
 
@@ -164,6 +179,13 @@ class ChatViewModel(
         }
     }
 
+    /** Engine usage arrives as "1.2k in · 0.8k out · $0.004" from either backend. */
+    private fun parseUsage(raw: String): Pair<String, String>? {
+        val parts = raw.split("·").map { it.trim() }
+        if (parts.size < 3) return null
+        return "${parts[0]} / ${parts[1]}" to parts[2]
+    }
+
     /** Real history: persist one row per completed run (Phase 4). */
     private fun persistSession() {
         if (sessionPersisted || onSessionComplete == null) return
@@ -174,9 +196,9 @@ class ChatViewModel(
         val session = DcSession(
             title = title,
             date = "Today · $time",
-            model = "claude-sonnet", // engine-reported model lands in Phase 5
-            usage = "0 in / 0 out", // token reporting lands in Phase 5
-            cost = "$0.000",
+            model = "claude-sonnet", // engine-reported model name lands with the real engine
+            usage = lastUsage?.first ?: "0 in / 0 out",
+            cost = lastUsage?.second ?: "$0.000",
         )
         viewModelScope.launch { onSessionComplete.invoke(session) }
     }

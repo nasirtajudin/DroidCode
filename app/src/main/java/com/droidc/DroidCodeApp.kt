@@ -51,7 +51,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.droidc.agent.AgentBackends
 import com.droidc.core.design.DcBadge
 import com.droidc.core.design.DcBrandMark
 import com.droidc.core.design.DcButton
@@ -77,8 +76,10 @@ import com.droidc.ui.preview.PreviewScreen
 import com.droidc.ui.projects.ProjectsScreen
 import com.droidc.ui.settings.SettingsScreen
 import com.droidc.ui.terminal.TerminalScreen
+import com.droidc.ui.terminal.TerminalViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * App shell: bottom nav (Chat · Terminal · Preview · Menu) + menu drawer that
@@ -91,13 +92,19 @@ fun DroidCodeApp(appVm: AppViewModel) {
     val appContext = LocalContext.current.applicationContext
     val onboarded by appVm.onboarded.collectAsState()
     val sessions by appVm.sessionList.collectAsState()
-    // Explicit factory: ChatViewModel takes a backend + a session-persist hook,
-    // so it has no no-arg constructor for the default ViewModelProvider path.
+    // Explicit factory: ChatViewModel takes a backend flow + a session-persist
+    // hook, so it has no no-arg constructor for the default ViewModelProvider path.
     val chatVm: ChatViewModel = viewModel {
-        ChatViewModel(AgentBackends.current) { appVm.addSession(it) }
+        ChatViewModel(onSessionComplete = { appVm.addSession(it) })
     }
     val editorVm: EditorViewModel = viewModel {
         EditorViewModel(ProjectStore(appContext))
+    }
+    val terminalVm: TerminalViewModel = viewModel {
+        TerminalViewModel(
+            workspace = File(appContext.filesDir, "workspace"),
+            usrBin = File(appContext.filesDir, "usr/bin"),
+        )
     }
     val activeProject by appVm.project.collectAsState()
     val projectList by appVm.projectList.collectAsState()
@@ -164,7 +171,7 @@ fun DroidCodeApp(appVm: AppViewModel) {
                         onOpenDrawer = { scope.launch { drawerState.open() } },
                     )
                 }
-                composable(DcRoutes.TERMINAL) { TerminalScreen() }
+                composable(DcRoutes.TERMINAL) { TerminalScreen(vm = terminalVm) }
                 composable(DcRoutes.PREVIEW) { PreviewScreen() }
                 composable(DcRoutes.PROJECTS) {
                     ProjectsScreen(appVm, onOpenEditor = {
