@@ -53,7 +53,7 @@ object MockContent {
         "def list_tasks(",
         "    limit: int = Query(20, ge=1, le=100),",
         "    offset: int = Query(0, ge=0),",
-        "):" ,
+        "):",
         "    tasks = store.list_tasks()",
         "    return tasks[offset:offset + limit]",
     )

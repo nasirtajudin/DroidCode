@@ -29,6 +29,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -58,9 +60,18 @@ import com.droidc.core.design.DcTile
 import com.droidc.core.design.DcTone
 import com.droidc.core.design.LocalDcColors
 import com.droidc.core.design.PillShape
-import com.droidc.ui.DcPlaceholderScreen
+import com.droidc.data.MockContent
+import com.droidc.ui.AppViewModel
+import com.droidc.ui.chat.ChatScreen
+import com.droidc.ui.chat.ChatViewModel
+import com.droidc.ui.editor.EditorScreen
 import com.droidc.ui.nav.DcRoutes
 import com.droidc.ui.nav.DcTab
+import com.droidc.ui.onboarding.OnboardingScreen
+import com.droidc.ui.preview.PreviewScreen
+import com.droidc.ui.projects.ProjectsScreen
+import com.droidc.ui.settings.SettingsScreen
+import com.droidc.ui.terminal.TerminalScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -70,8 +81,10 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DroidCodeApp() {
+fun DroidCodeApp(appVm: AppViewModel) {
     val dc = LocalDcColors.current
+    val onboarded by appVm.onboarded.collectAsState()
+    val chatVm: ChatViewModel = viewModel()
     val nav = rememberNavController()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -85,7 +98,7 @@ fun DroidCodeApp() {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            DcDrawer(currentRoute, nav, drawerState, scope)
+            DcDrawer(currentRoute, nav, drawerState, scope, chatVm)
         },
     ) {
         Scaffold(
@@ -108,27 +121,40 @@ fun DroidCodeApp() {
         ) { pad ->
             NavHost(
                 navController = nav,
-                startDestination = DcRoutes.CHAT,
+                startDestination = if (onboarded) DcRoutes.CHAT else DcRoutes.ONBOARDING,
                 modifier = Modifier.padding(pad).fillMaxSize(),
             ) {
+                composable(DcRoutes.ONBOARDING) {
+                    OnboardingScreen(
+                        vm = appVm,
+                        onDone = {
+                            nav.navigate(DcRoutes.CHAT) {
+                                popUpTo(DcRoutes.ONBOARDING) { inclusive = true }
+                            }
+                        },
+                    )
+                }
                 composable(DcRoutes.CHAT) {
-                    DcPlaceholderScreen("Chat", 2, "Project-aware agent conversation with streaming answers, tool traces, approvals and checkpoints.", DcIcons.Chat)
+                    val project by appVm.project.collectAsState()
+                    ChatScreen(
+                        vm = chatVm,
+                        project = project,
+                        branch = "main",
+                        onOpenTerminal = {
+                            nav.navigate(DcRoutes.TERMINAL) { launchSingleTop = true }
+                        },
+                        onOpenDrawer = { scope.launch { drawerState.open() } },
+                    )
                 }
-                composable(DcRoutes.TERMINAL) {
-                    DcPlaceholderScreen("Terminal", 5, "Interactive PTY sessions and headless AI tasks arrive with the Linux runtime.", DcIcons.Terminal)
-                }
-                composable(DcRoutes.PREVIEW) {
-                    DcPlaceholderScreen("Preview", 7, "Loopback-only web preview with a console drawer and screenshot-to-AI.", DcIcons.Eye)
-                }
+                composable(DcRoutes.TERMINAL) { TerminalScreen() }
+                composable(DcRoutes.PREVIEW) { PreviewScreen() }
                 composable(DcRoutes.PROJECTS) {
-                    DcPlaceholderScreen("Projects", 6, "Open, organize, export or recover locally stored projects.", DcIcons.Folder)
+                    ProjectsScreen(onOpenEditor = {
+                        nav.navigate(DcRoutes.EDITOR) { launchSingleTop = true }
+                    })
                 }
-                composable(DcRoutes.EDITOR) {
-                    DcPlaceholderScreen("Editor", 4, "Syntax-highlighted editing with a file explorer and keyboard key-strip.", DcIcons.Code)
-                }
-                composable(DcRoutes.SETTINGS) {
-                    DcPlaceholderScreen("Settings", 6, "Appearance, models, security tiers and background health.", DcIcons.Settings)
-                }
+                composable(DcRoutes.EDITOR) { EditorScreen() }
+                composable(DcRoutes.SETTINGS) { SettingsScreen(appVm) }
             }
         }
     }
@@ -181,6 +207,7 @@ private fun DcDrawer(
     nav: NavHostController,
     drawerState: DrawerState,
     scope: CoroutineScope,
+    chatVm: ChatViewModel,
 ) {
     val dc = LocalDcColors.current
     ModalDrawerSheet(
@@ -208,6 +235,7 @@ private fun DcDrawer(
             DcButton(
                 "New chat",
                 {
+                    chatVm.newChat()
                     nav.navigate(DcRoutes.CHAT) { launchSingleTop = true }
                     scope.launch { drawerState.close() }
                 },
@@ -216,11 +244,19 @@ private fun DcDrawer(
                 leading = DcIcons.Plus,
             )
             DcSectionLabel("Chat history", Modifier.padding(horizontal = 16.dp))
-            DrawerHistoryRow("Paginate GET /tasks", "Today · 9:41 · $0.004", DcRoutes.CHAT, nav, drawerState, scope)
-            DrawerHistoryRow("Task board preview", "Yesterday · 16:28 · $0.003", DcRoutes.CHAT, nav, drawerState, scope)
+            MockContent.sessions.forEach { s ->
+                DrawerHistoryRow(
+                    s.title,
+                    "${s.date} · ${s.cost}",
+                    DcRoutes.CHAT,
+                    nav,
+                    drawerState,
+                    scope,
+                )
+            }
             DcSectionLabel("Workspace", Modifier.padding(horizontal = 16.dp))
             DrawerItem(DcIcons.Folder, "Projects", "Local projects · task-api", DcRoutes.PROJECTS, currentRoute, nav, drawerState, scope)
-            DrawerItem(DcIcons.Code, "Editor", "src/routes/tasks.py", DcRoutes.EDITOR, currentRoute, nav, drawerState, scope)
+            DrawerItem(DcIcons.Code, "Editor", MockContent.editorFile, DcRoutes.EDITOR, currentRoute, nav, drawerState, scope)
             DrawerItem(DcIcons.Settings, "Settings", "Appearance · Models · Security", DcRoutes.SETTINGS, currentRoute, nav, drawerState, scope)
             DcSectionLabel("Coming soon", Modifier.padding(horizontal = 16.dp))
             DrawerSoonItem(DcIcons.Branch, "Git panel", "Staging, diffs, branches — Phase 8")
